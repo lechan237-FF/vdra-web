@@ -1293,3 +1293,68 @@ body.pov-A .team-A .team-side, body.pov-B .team-B .team-side { color: var(--bg);
   .phase, .phase.phase-compact { grid-template-columns: 1fr auto; grid-template-areas: "map map" "left timer" "turn turn" "mid mid"; }
 }
 .ready-state { display: flex; gap: 6px; align-items: center; justify-content: center; }
+
+/* =====================================================================
+   v2.4 — side colours, tournament-style map veto, slot artwork ratio
+   ===================================================================== */
+:root { --atk: #ff4655; --def: #3fe0c5; }
+.side-tag.side-atk { color: var(--atk); border-color: color-mix(in srgb, var(--atk) 55%, transparent); background: color-mix(in srgb, var(--atk) 10%, transparent); }
+.side-tag.side-def { color: var(--def); border-color: color-mix(in srgb, var(--def) 55%, transparent); background: color-mix(in srgb, var(--def) 10%, transparent); }
+.lock-bar.type-side .btn-side:first-of-type { background: var(--atk); color: #fff; }
+.btn-side.alt { background: var(--def) !important; color: var(--bg) !important; }
+
+/* map veto line (centre of the screen) */
+.view-map .map-stage { display: grid; gap: 14px; }
+.veto { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; padding: 12px 0 4px; }
+.veto-card {
+  --tc: var(--line-2);
+  position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 6px; min-height: 190px; padding: 10px 10px 12px; overflow: hidden;
+  background: rgba(0,0,0,.35); border: 1px solid var(--line); border-top: 3px solid var(--tc);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+  transition: transform .3s var(--ease), box-shadow .3s, border-color .3s;
+}
+.veto-card.team-A { --tc: var(--A); }
+.veto-card.team-B { --tc: var(--B); }
+.veto-card::before { content: ''; position: absolute; inset: 0; background: var(--map, none) center / cover; opacity: 0; transition: opacity .4s; z-index: 0; }
+.veto-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,12,16,.75), rgba(8,12,16,.25) 45%, rgba(8,12,16,.85)); z-index: 0; }
+.veto-card > * { position: relative; z-index: 1; }
+.veto-card.done::before { opacity: .85; }
+.veto-card.ghost::before { opacity: .35; }
+.veto-card.ban.done::before { filter: grayscale(1) brightness(.6); opacity: .6; }
+.veto-card.current { transform: translateY(-4px); border-color: var(--tc); box-shadow: 0 0 0 1px var(--tc), 0 12px 30px -12px var(--tc); }
+.veto-card:not(.done):not(.current):not(.decider) { opacity: .45; }
+.vc-top { display: flex; align-items: center; gap: 6px; font-family: var(--f-cond); font-weight: 700; font-size: 12px; letter-spacing: .14em; }
+.vc-top span:nth-child(2) { color: var(--tc); }
+.vc-top b { margin-left: auto; letter-spacing: .2em; }
+.veto-card.ban .vc-ico { color: var(--red); }
+.veto-card.pick .vc-ico { color: #57e39b; }
+.vc-name { align-self: center; font-family: var(--f-display); font-size: clamp(20px, 2vw, 30px); line-height: 1; letter-spacing: .04em; text-transform: uppercase; overflow-wrap: anywhere; }
+.veto-card.ban.done .vc-name { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 3px; }
+.veto-card.current .vc-name { color: var(--tc); }
+.veto-card.current:not(.ghost) .vc-name { font-size: 16px; letter-spacing: .3em; animation: blink 1.2s infinite; }
+.vc-bottom { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; min-height: 20px; }
+.vc-order { font-family: var(--f-cond); font-weight: 700; font-size: 11px; letter-spacing: .16em; padding: 1px 6px; background: var(--text); color: var(--bg); }
+.vc-wait { font-size: 11px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+.vc-wait.on { color: var(--gold); animation: blink 1.2s infinite; }
+.veto-card.decider { --tc: var(--gold); border-style: dashed; border-top-style: solid; }
+.veto-card.decider .vc-ico { color: var(--gold); font-family: var(--f-display); }
+.map-pool-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-family: var(--f-cond); font-weight: 700; letter-spacing: .2em; font-size: 13px; }
+.map-pool-head > span:first-child { display: inline-flex; gap: 6px; align-items: center; }
+.map-pool-head .map-gbans { margin: 0 0 0 auto; }
+.map-pool { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.map-pool .map-card { height: 110px; animation: rise .35s var(--ease) both; }
+.map-pool .map-name { font-size: 22px; }
+@media (max-width: 1080px) { .veto { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  .veto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .veto-card { min-height: 120px; }
+  .map-pool .map-card { height: 80px; }
+}
+
+/* team slots: artwork keeps its wide ratio when a slot gets taller (no vertical slicing) */
+.slot, .team-B .slot { grid-template-columns: auto minmax(0, 1fr) auto; }
+.team-B .slot { grid-template-columns: auto minmax(0, 1fr) auto; }
+.slot-art { height: 100%; aspect-ratio: 2.3 / 1; max-width: 55%; width: auto; }
+.slot-art:empty { aspect-ratio: auto; width: 6px; }
+.slot-img { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
+@media (max-width: 720px) { .slot-art { max-width: 40%; } }

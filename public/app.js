@@ -1153,7 +1153,7 @@ function renderMapDraft() {
   if (S.view !== 'map') {
     mount('map', `<div id="series"></div><div id="phase"></div><section class="map-stage" id="map-stage"></section><div class="lock-bar" id="lock-bar"></div><section class="draft-foot" id="draft-foot"></section>`);
   }
-  $('#series').innerHTML = seriesBar();
+  $('#series').innerHTML = ''; // progress lives in the veto line below
   $('#phase').innerHTML = phaseBanner(st, { mine, actorText: `${esc(pname(actor))} が選択中` });
   $('#tracker').innerHTML = md.steps
     .map((s, i) => {
@@ -1163,28 +1163,52 @@ function renderMapDraft() {
     })
     .join('');
   centerTracker();
-  const state = {};
-  for (const a of md.actions) if (a.type !== 'side') state[a.mapId] = a;
   const preview = m.preview?.key === st.key ? m.preview.mapId : null;
   const picked = md.maps;
+  const used = new Set(md.actions.filter((a) => a.type !== 'side').map((a) => a.mapId));
+  // ---- tournament-style veto line: every ban / pick step + decider, in order
+  const vetoCards = md.steps
+    .filter((s) => s.type !== 'side')
+    .map((s) => {
+      const a = md.actions.find((x) => x.step === s.i);
+      const isCur = st.i === s.i;
+      const mapId = a?.mapId || (isCur ? preview || (mine ? S.selected : null) : null);
+      const mpImg = mapId ? S.mapMap[mapId]?.images?.list || S.mapMap[mapId]?.images?.splash : null;
+      const entry = a && s.type === 'pick' ? picked.find((x) => x.mapId === a.mapId) : null;
+      const order = entry ? picked.indexOf(entry) + 1 : null;
+      const sideCur = entry && !entry.startSides && st.kind === 'side';
+      return `<div class="veto-card ${s.type} team-${s.team} ${a ? 'done' : ''} ${isCur ? 'current' : ''} ${!a && mapId ? 'ghost' : ''}" style="${mpImg ? `--map:url('${esc(mpImg)}')` : ''}">
+        <div class="vc-top"><span class="vc-ico">${icon(s.type)}</span><span>TEAM ${s.team}</span><b>${s.type === 'ban' ? 'BAN' : 'PICK'}</b></div>
+        <div class="vc-name">${mapId ? esc(mapName(mapId)) : isCur ? 'SELECTING' : ''}</div>
+        <div class="vc-bottom">${
+          entry
+            ? entry.startSides
+              ? `<span class="vc-order">MAP ${order}</span><i class="side-tag side-${entry.startSides.A}">A ${SIDE_EN[entry.startSides.A]}</i><i class="side-tag side-${entry.startSides.B}">B ${SIDE_EN[entry.startSides.B]}</i>`
+              : `<span class="vc-order">MAP ${order}</span><span class="vc-wait ${sideCur ? 'on' : ''}">${icon('side')} TEAM ${entry.sideChooser} SIDE</span>`
+            : isCur
+              ? `<span class="vc-wait on">${esc(pname(actor))}</span>`
+              : ''
+        }</div>
+      </div>`;
+    });
+  vetoCards.push(`<div class="veto-card decider"><div class="vc-top"><span class="vc-ico">D</span><b>DECIDER</b></div><div class="vc-name">${md.pool.length - used.size === 1 ? esc(mapName(md.pool.find((x) => !used.has(x)))) : '?'}</div><div class="vc-bottom"><span class="vc-order">MAP ${S.series[m.series].games}</span><span class="muted small">SIDE RANDOM</span></div></div>`);
+  // ---- maps still available (chosen maps disappear)
+  const remaining = md.pool.filter((id) => !used.has(id));
   $('#map-stage').innerHTML = `
-    <div class="map-grid">${md.pool
+    <div class="veto">${vetoCards.join('')}</div>
+    <div class="map-pool-head"><span>${icon('map')} MAP POOL</span><span class="muted small">残り ${remaining.length} マップ</span>
+      ${m.mapGlobalBans.length ? `<span class="map-gbans"><span class="label">${icon('global')} GLOBAL BAN</span>${m.mapGlobalBans.map((id) => `<span class="tag">${esc(mapName(id))}</span>`).join('')}</span>` : ''}</div>
+    <div class="map-grid map-pool">${remaining
       .map((id) => {
         const mp = S.mapMap[id];
-        const a = state[id];
-        const err = st.kind === 'map' ? mapError(m, id) : 'x';
-        const order = picked.findIndex((x) => x.mapId === id);
-        const cls = ['map-card', a ? `is-${a.type} by-${a.team}` : '', !a && st.kind === 'map' && mine && !err ? 'can-act' : '', S.selected === id ? 'is-selected' : '', preview === id ? 'is-preview' : ''].join(' ');
-        const p = order >= 0 ? picked[order] : null;
-        return `<button class="${cls}" data-map="${id}" ${a || !mine || st.kind !== 'map' ? 'aria-disabled="true"' : ''}>
+        const can = st.kind === 'map' && mine;
+        const cls = ['map-card', can ? 'can-act' : '', S.selected === id ? 'is-selected' : '', preview === id ? 'is-preview' : ''].join(' ');
+        return `<button class="${cls}" data-map="${id}" ${can ? '' : 'aria-disabled="true"'}>
           <span class="map-img">${mapImg(mp, 'list')}</span>
           <span class="map-name">${esc(mapName(id))}</span>
-          ${a ? `<span class="map-badge">${icon(a.type)} TEAM ${a.team} ${a.type.toUpperCase()}</span>` : ''}
-          ${p ? `<span class="map-order">MAP ${order + 1}${p.startSides ? ` · A:${SIDE_EN[p.startSides.A]} / B:${SIDE_EN[p.startSides.B]}` : ''}</span>` : ''}
         </button>`;
       })
-      .join('')}</div>
-    ${m.mapGlobalBans.length ? `<div class="map-gbans"><span class="label">${icon('global')} GLOBAL BAN</span>${m.mapGlobalBans.map((id) => `<span class="tag">${esc(mapName(id))}</span>`).join('')}</div>` : ''}`;
+      .join('')}</div>`;
   $$('#map-stage .map-card').forEach(
     (b) =>
       (b.onclick = () => {
@@ -1771,7 +1795,9 @@ function fearlessHtml(r) {
 // ---- full-length screenshot of the results (not only the visible part)
 async function toDataUrl(url) {
   try {
-    const res = await fetch(url, { mode: 'cors', cache: 'force-cache' });
+    // game artwork goes through our own server (same origin), so it can be embedded in the image
+    if (/^https:\/\/media\.valorant-api\.com\//.test(url)) url = `/api/img?u=${encodeURIComponent(url)}`;
+    const res = await fetch(url, { cache: 'force-cache' });
     if (!res.ok) return null;
     const blob = await res.blob();
     return await new Promise((resolve) => {

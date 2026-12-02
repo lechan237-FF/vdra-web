@@ -325,6 +325,42 @@ export async function createApp({
     entry.conn.delete(pid);
   }
 
+  const IMG_HOSTS = new Set(['media.valorant-api.com']);
+  const imgDir = path.join(dataDir, 'img-cache');
+  fs.mkdirSync(imgDir, { recursive: true });
+  async function proxyImage(res, raw) {
+    let u;
+    try {
+      u = new URL(raw);
+    } catch {
+      return err(res, 400, 'BAD_URL', 'Bad URL');
+    }
+    if (u.protocol !== 'https:' || !IMG_HOSTS.has(u.hostname)) return err(res, 403, 'FORBIDDEN', 'Forbidden');
+    const file = path.join(imgDir, crypto.createHash('sha1').update(u.href).digest('hex'));
+    const sendBuf = (buf, type) => {
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400', 'Content-Length': buf.length });
+      res.end(buf);
+    };
+    try {
+      return sendBuf(fs.readFileSync(file), fs.readFileSync(file + '.type', 'utf8'));
+    } catch {}
+    try {
+      const ac = new AbortController();
+      const t = setTimeout(() => ac.abort(), 10000);
+      const r = await fetch(u.href, { signal: ac.signal });
+      clearTimeout(t);
+      if (!r.ok) return err(res, 502, 'UPSTREAM', 'Image fetch failed');
+      const type = r.headers.get('content-type') || 'image/png';
+      if (!type.startsWith('image/')) return err(res, 502, 'UPSTREAM', 'Not an image');
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > 8 * 1024 * 1024) return err(res, 502, 'UPSTREAM', 'Too large');
+      fs.writeFile(file, buf, () => fs.writeFile(file + '.type', type, () => {}));
+      return sendBuf(buf, type);
+    } catch {
+      return err(res, 502, 'UPSTREAM', 'Image fetch failed');
+    }
+  }
+
   async function handleApi(req, res, url) {
     const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
     const ip = req.socket.remoteAddress || '?';
@@ -335,6 +371,8 @@ export async function createApp({
 
     if (parts[1] === 'health') return json(res, 200, { ok: true, rooms: rooms.size, agents: agents.ids.length, maps: maps.ids.length });
     if (parts[1] === 'maps' && m === 'GET') return json(res, 200, maps.publicData());
+    // Same-origin copy of game artwork, so the result screenshot can embed it (the CDN does not allow CORS reads).
+    if (parts[1] === 'img' && m === 'GET') return proxyImage(res, url.searchParams.get('u'));
     if (parts[1] === 'agents' && m === 'GET') return json(res, 200, agents.publicData());
     if (parts[1] === 'methods' && m === 'GET')
       return json(res, 200, {
