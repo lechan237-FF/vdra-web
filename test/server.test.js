@@ -99,7 +99,7 @@ function stepOf(s) {
     const st = m.mapDraft.steps[m.mapDraft.stepIndex];
     return { ...st, kind: st.type === 'side' ? 'side' : 'map', key: `map:${m.mapDraft.stepIndex}` };
   }
-  if (m.phase === 'between') return { kind: 'between' };
+  if (m.phase === 'between' || m.phase === 'reveal') return { kind: 'between' };
   const g = m.games[m.gameIndex];
   const st = g.steps[g.stepIndex];
   return { ...st, key: `g${g.index}:${g.stepIndex}` };

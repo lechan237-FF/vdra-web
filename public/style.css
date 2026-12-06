@@ -1358,3 +1358,58 @@ body.pov-A .team-A .team-side, body.pov-B .team-B .team-side { color: var(--bg);
 .slot-art:empty { aspect-ratio: auto; width: 6px; }
 .slot-img { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
 @media (max-width: 720px) { .slot-art { max-width: 40%; } }
+
+/* =====================================================================
+   v2.5 — map screen fills the window via the veto row, ban look, reveal,
+          team slots with the full face icon
+   ===================================================================== */
+
+/* map screen: pool / lock bar keep their size; the veto row absorbs spare height */
+@media (min-width: 1081px) and (min-height: 640px) {
+  .view-map { height: calc(100vh - 60px - var(--foot-h)); display: flex; flex-direction: column; overflow: auto; padding-top: 14px; padding-bottom: 10px; }
+  .view-map > #series, .view-map > #phase, .view-map > .lock-bar, .view-map > .draft-foot { flex: none; }
+  .view-map .map-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; margin-bottom: 10px; }
+  .view-map .veto { flex: 1; min-height: 190px; padding: 10px 0 2px; }
+  .view-map .veto-card { min-height: 190px; height: 100%; }
+  .view-map .map-pool-head, .view-map .map-pool { flex: none; }
+}
+/* bigger card = more of the image is revealed (cover, never stretched) */
+.veto-card::before { background-size: cover; background-position: center; }
+
+/* banned map: no strike-through; greyscale image with a red-to-clear wash from the top */
+.veto-card.ban.done .vc-name { text-decoration: none; }
+.veto-card.ban.done::before { filter: grayscale(1) brightness(.7); opacity: .85; }
+.veto-card.ban.done::after { background: linear-gradient(180deg, rgba(255,70,85,.75) 0%, rgba(255,70,85,.25) 40%, rgba(8,12,16,0) 65%, rgba(8,12,16,.8) 100%); }
+
+/* veto result reveal before the agent draft */
+.map-stage.is-reveal .veto { padding-top: 16px; }
+.map-stage.is-reveal .veto-card { opacity: 1 !important; animation: rise .5s var(--ease) both; }
+.map-stage.is-reveal .veto-card:nth-child(2) { animation-delay: .05s; }
+.map-stage.is-reveal .veto-card:nth-child(3) { animation-delay: .1s; }
+.map-stage.is-reveal .veto-card:nth-child(4) { animation-delay: .15s; }
+.map-stage.is-reveal .veto-card:nth-child(5) { animation-delay: .2s; }
+.map-stage.is-reveal .veto-card:nth-child(6) { animation-delay: .25s; }
+.map-stage.is-reveal .veto-card:nth-child(7) { animation-delay: .3s; }
+.map-stage.is-reveal .veto-card.decider { box-shadow: 0 0 0 1px var(--gold), 0 12px 30px -12px var(--gold); }
+.phase-reveal { --tc: var(--gold); }
+.phase-reveal .phase-title b { font-weight: 400; }
+.lock-bar .lock-info .t-num { margin-left: auto; font-size: 34px; }
+
+/* team slots: square face icon (whole face always visible), mirrored per side, text never clipped */
+.slot, .team-B .slot { grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 0; }
+.team-B .slot { grid-template-columns: minmax(0, 1fr) auto; }
+.team-B .slot .slot-art { order: 2; }
+.team-B .slot .slot-text { order: 1; text-align: right; padding-left: 8px; }
+.slot .slot-text { padding-right: 8px; }
+.slot-art { height: 100%; aspect-ratio: 1 / 1; width: auto; max-width: none; display: block; overflow: hidden; background: rgba(0,0,0,.25); }
+.slot-art:empty { aspect-ratio: 1 / 1; width: auto; }
+.slot-img { width: 100%; height: 100%; object-fit: contain; object-position: center; transform: none !important; }
+.team-B .slot-img { transform: scaleX(-1) !important; }
+.slot-agent { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.team-B .slot-agent { justify-content: flex-end; }
+.slot-agent .slot-role { width: 16px; height: 16px; margin: 0; flex: none; opacity: .85; }
+.team-B .slot-agent .slot-role { order: 2; }
+.slot-agent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot-player { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-B .slot .slot-role { margin: 0; }
+@media (max-width: 720px) { .slot-agent .slot-role { width: 12px; height: 12px; } }

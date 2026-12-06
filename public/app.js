@@ -239,6 +239,7 @@ function curStep(room = S.room) {
     return { key: `g${g.index}:${g.stepIndex}`, phase: 'agent', ...s, i: g.stepIndex, game: g.index };
   }
   if (m.phase === 'between') return { key: `between:${m.gameIndex}`, phase: 'between', kind: 'between' };
+  if (m.phase === 'reveal') return { key: 'reveal', phase: 'reveal', kind: 'between' };
   return null;
 }
 
@@ -566,7 +567,7 @@ function render(prev) {
   if (st === 'lobby') return renderLobby();
   if (st === 'finished') return renderRoomResult();
   const m = S.room.match;
-  if (m.phase === 'map') return renderMapDraft(prev);
+  if (m.phase === 'map' || m.phase === 'reveal') return renderMapDraft(prev);
   if (m.phase === 'between') return renderBetween();
   return renderAgentDraft(prev);
 }
@@ -1148,18 +1149,21 @@ function renderMapDraft() {
   const m = room.match;
   const md = m.mapDraft;
   const st = curStep();
-  const mine = canActStep(room, S.me.pid, st);
-  const actor = stepActor(room, st);
+  const reveal = m.phase === 'reveal';
+  const mine = !reveal && canActStep(room, S.me.pid, st);
+  const actor = reveal ? null : stepActor(room, st);
   if (S.view !== 'map') {
     mount('map', `<div id="series"></div><div id="phase"></div><section class="map-stage" id="map-stage"></section><div class="lock-bar" id="lock-bar"></div><section class="draft-foot" id="draft-foot"></section>`);
   }
   $('#series').innerHTML = ''; // progress lives in the veto line below
-  $('#phase').innerHTML = phaseBanner(st, { mine, actorText: `${esc(pname(actor))} が選択中` });
+  $('#phase').innerHTML = reveal
+    ? `<section class="phase phase-reveal team-AB"><div class="phase-left"><div class="phase-sys">MAP DRAFT COMPLETE · ${esc(m.series.toUpperCase())}</div><div class="phase-title"><span class="phase-ico">${icon('map')}</span><b>MAP VETO RESULT</b></div></div><div class="phase-mid"><div class="tracker" id="tracker"></div></div><div class="phase-turn"><div class="phase-team">NEXT</div><div class="phase-actor">MAP 1 ${esc(mapName(md.maps[0].mapId))} AGENT DRAFT</div></div><div class="phase-timer" id="timer"></div></section>`
+    : phaseBanner(st, { mine, actorText: `${esc(pname(actor))} が選択中` });
   $('#tracker').innerHTML = md.steps
     .map((s, i) => {
       const a = md.actions[i];
       const title = `${i + 1}. TEAM ${s.team} ${s.type === 'side' ? '攻守選択' : 'MAP ' + s.type.toUpperCase()}${a?.mapId ? ' — ' + mapName(a.mapId) : ''}${a?.side ? ' ' + SIDE_JA[a.side] : ''}`;
-      return chip({ type: s.type === 'side' ? 'side' : s.type, team: s.team }, { done: i < md.stepIndex, current: i === md.stepIndex, title });
+      return chip({ type: s.type === 'side' ? 'side' : s.type, team: s.team }, { done: i < md.stepIndex, current: !reveal && i === md.stepIndex, title });
     })
     .join('');
   centerTracker();
@@ -1191,10 +1195,15 @@ function renderMapDraft() {
         }</div>
       </div>`;
     });
-  vetoCards.push(`<div class="veto-card decider"><div class="vc-top"><span class="vc-ico">D</span><b>DECIDER</b></div><div class="vc-name">${md.pool.length - used.size === 1 ? esc(mapName(md.pool.find((x) => !used.has(x)))) : '?'}</div><div class="vc-bottom"><span class="vc-order">MAP ${S.series[m.series].games}</span><span class="muted small">SIDE RANDOM</span></div></div>`);
+  const dec = reveal ? md.maps.at(-1) : null;
+  const decImg = dec ? S.mapMap[dec.mapId]?.images?.list || S.mapMap[dec.mapId]?.images?.splash : null;
+  vetoCards.push(`<div class="veto-card decider ${dec ? 'done' : ''}" style="${decImg ? `--map:url('${esc(decImg)}')` : ''}"><div class="vc-top"><span class="vc-ico">D</span><b>DECIDER</b></div><div class="vc-name">${dec ? esc(mapName(dec.mapId)) : '?'}</div><div class="vc-bottom"><span class="vc-order">MAP ${S.series[m.series].games}</span>${dec ? `<i class="side-tag side-${dec.startSides.A}">A ${SIDE_EN[dec.startSides.A]}</i><i class="side-tag side-${dec.startSides.B}">B ${SIDE_EN[dec.startSides.B]}</i>` : '<span class="muted small">SIDE RANDOM</span>'}</div></div>`);
   // ---- maps still available (chosen maps disappear)
   const remaining = md.pool.filter((id) => !used.has(id));
-  $('#map-stage').innerHTML = `
+  $('#map-stage').classList.toggle('is-reveal', reveal);
+  $('#map-stage').innerHTML = reveal
+    ? `<div class="veto">${vetoCards.join('')}</div>`
+    : `
     <div class="veto">${vetoCards.join('')}</div>
     <div class="map-pool-head"><span>${icon('map')} MAP POOL</span><span class="muted small">残り ${remaining.length} マップ</span>
       ${m.mapGlobalBans.length ? `<span class="map-gbans"><span class="label">${icon('global')} GLOBAL BAN</span>${m.mapGlobalBans.map((id) => `<span class="tag">${esc(mapName(id))}</span>`).join('')}</span>` : ''}</div>
@@ -1223,7 +1232,12 @@ function renderMapDraft() {
   );
   // lock bar
   const lock = $('#lock-bar');
-  if (st.kind === 'side') {
+  if (reveal) {
+    lock.className = 'lock-bar waiting';
+    lock.innerHTML = `<div class="lock-info"><span class="pulse"></span><span>まもなく MAP 1(${esc(mapName(md.maps[0].mapId))})のエージェントドラフトを開始します</span><b class="t-num" id="between-count"></b></div>${isHost() ? '<button class="btn btn-light btn-sm" data-next>すぐに開始</button>' : ''}`;
+    const nb = lock.querySelector('[data-next]');
+    if (nb) nb.onclick = () => act({ type: 'nextGame' });
+  } else if (st.kind === 'side') {
     const target = picked[picked.length - 1];
     lock.className = `lock-bar team-${st.team} type-side`;
     lock.innerHTML = mine
@@ -1588,12 +1602,11 @@ function teamPanel(t, st, g) {
     else if (active) label = 'SELECTING…';
     else if (pend) label = '<span class="muted">選択中…</span>';
     return `<li class="slot ${ag ? 'filled' : ''} ${pvAgent ? 'pending' : ''} ${active ? 'active' : ''} ${canClick ? 'clickable' : ''}" data-team="${t}" data-slot="${slot}" style="${ag || pvAgent ? `--c1:${agentColors(ag || pvAgent)?.[0] || '#33424f'}` : ''}">
-      <span class="slot-art">${ag ? agentImg(ag, 'killfeed', 'slot-img') : pvAgent ? agentImg(pvAgent, 'killfeed', 'slot-img ghost') : ghost ? agentImg(ghost, 'killfeed', 'slot-img ghost') : ''}</span>
+      <span class="slot-art">${ag ? agentImg(ag, 'icon', 'slot-img') : pvAgent ? agentImg(pvAgent, 'icon', 'slot-img ghost') : ghost ? agentImg(ghost, 'icon', 'slot-img ghost') : ''}</span>
       <span class="slot-text">
-        <span class="slot-agent">${label}</span>
+        <span class="slot-agent">${ag ? roleIcon(ag.role, 'slot-role') : ''}<span class="slot-agent-name">${label}</span></span>
         <span class="slot-player"><span class="dot ${p?.online ? 'on' : 'off'}"></span>${esc(pname(pid))}${pid === S.me.pid ? ' <i class="you">YOU</i>' : ''}${a?.auto ? ' <i class="auto">AUTO</i>' : ''}</span>
       </span>
-      ${ag ? roleIcon(ag.role, 'slot-role') : ''}
     </li>`;
   });
   const listOf = (type) => {
@@ -1689,7 +1702,7 @@ function normalizeResult(r) {
   if (r.version === 2) return r;
   const team = (t) => ({ protects: r.teams[t].protects || [], bans: r.teams[t].bans || [], picks: r.teams[t].picks || [] });
   return {
-    version: 1, id: r.id, mode: 'agent', series: null, method: null, legacyName: r.systemName,
+    version: 1, id: r.id, roomId: r.roomId, mode: 'agent', series: null, method: null, legacyName: r.systemName,
     teamNames: { A: r.teams.A.name, B: r.teams.B.name }, rosters: { A: r.teams.A.players || [], B: r.teams.B.players || [] },
     agentGlobalBans: [...(r.teams.A.gbans || []), ...(r.teams.B.gbans || [])], mapGlobalBans: [], mapDraft: null,
     games: [{ index: 0, mapId: null, firstTeam: 'A', map: null, teams: { A: team('A'), B: team('B') }, log: r.log || [] }],
@@ -1758,7 +1771,7 @@ function resultHtml(r, { inRoom }) {
       <div class="res-actions">
         <button class="btn btn-red btn-sm" data-r="shot">${icon('copy')}結果をスクショ保存</button>
         <button class="btn btn-ghost btn-sm" data-r="text">テキストでコピー</button>
-        ${inRoom ? '<button class="btn btn-ghost btn-sm" data-r="lobby">ロビーに戻る</button><button class="btn btn-ghost btn-sm" data-r="leave">退出</button>' : '<a class="btn btn-ghost btn-sm" href="/" data-link>新しくルームを作る</a>'}
+        ${inRoom ? '<button class="btn btn-ghost btn-sm" data-r="lobby">ロビーに戻る</button><button class="btn btn-ghost btn-sm" data-r="leave">退出</button>' : `<a class="btn btn-ghost btn-sm" href="${r.roomId ? `/room/${esc(r.roomId)}` : '/'}" data-link>ロビーに戻る</a>`}
       </div>
     </section>
     <div id="res-capture" class="res-capture">

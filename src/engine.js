@@ -213,6 +213,8 @@ export function currentStep(room) {
     return { key: `g${g.index}:${g.stepIndex}`, phase: 'agent', ...s, i: g.stepIndex, game: g.index };
   }
   if (m.phase === 'between') return { key: `between:${m.gameIndex}`, phase: 'between', kind: 'between' };
+  // short pause showing the finished map veto before the first agent draft
+  if (m.phase === 'reveal') return { key: 'reveal', phase: 'reveal', kind: 'between' };
   return null;
 }
 
@@ -529,6 +531,11 @@ function finishGame(room, now) {
 
 function advanceGame(room, now) {
   const m = room.match;
+  if (m.phase === 'reveal') {
+    m.phase = 'agent';
+    curGame(m).startedAt = now;
+    return;
+  }
   m.gameIndex++;
   m.phase = 'agent';
   curGame(m).startedAt = now;
@@ -651,9 +658,8 @@ function commitMap(room, { mapId, side, by, auto, now }) {
     const rnd = (room._random || Math.random)() < 0.5 ? 'atk' : 'def';
     md.maps.push({ mapId: decider, pickedBy: null, sideChooser: null, startSides: { A: rnd, B: rnd === 'atk' ? 'def' : 'atk' }, decider: true });
     m.games = md.maps.map((mp, i) => newGame(m, i, mp.mapId));
-    m.phase = 'agent';
+    m.phase = 'reveal';
     m.gameIndex = 0;
-    m.games[0].startedAt = now;
   }
   enterStep(room, now);
   touch(room, now);
@@ -907,7 +913,7 @@ export function applyAction(room, pid, action, ctx) {
     }
     case 'nextGame': {
       requireHost(room, pid);
-      if (room.match?.phase !== 'between' || room.status !== 'drafting') return { changed: false };
+      if (!['between', 'reveal'].includes(room.match?.phase) || room.status !== 'drafting') return { changed: false };
       advanceGame(room, now);
       enterStep(room, now);
       touch(room, now);

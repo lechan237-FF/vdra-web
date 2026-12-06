@@ -496,3 +496,17 @@ test('timeout keeps a selected (not locked) agent: sequential and simultaneous',
   const res = buildResult(room, { id: 'R', now: t });
   assert.equal(res.games[0].teams.B.picks[3].agentId, 'yoru');
 });
+
+test('map veto result is shown for a moment before the first agent draft', () => {
+  const room = setup({ mode: 'map', series: 'bo3', mapGlobalBans: MAPS.slice(0, 5) });
+  act(room, 'h', { type: 'start' });
+  const m = room.match;
+  while (m.phase === 'map') autoResolve(room, ctx());
+  assert.equal(m.phase, 'reveal');
+  assert.equal(currentStep(room).kind, 'between');
+  assert.ok(m.deadline > t);
+  assert.equal(m.mapDraft.maps.length, 3);
+  autoResolve(room, ctx());
+  assert.equal(m.phase, 'agent');
+  assert.equal(m.gameIndex, 0);
+});
